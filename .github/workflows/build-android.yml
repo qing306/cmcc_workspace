@@ -1,0 +1,71 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Ensure Android SDK 35 is installed
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install Pillow
+          npm --prefix web ci
+
+      - name: Patch Python 3.12 compatibility for ntpath.isreserved
+        run: |
+          python -c "from pathlib import Path; p = Path('activity_packages.py'); t = p.read_text('utf-8'); p.write_text(t.replace('ntpath.isreserved(', \"getattr(ntpath, 'isreserved', lambda _: False)(\"), 'utf-8')"
+
+      - name: Build Android ARM64 APK
+        env:
+          LINGXI_ANDROID_SIGNING_DIR: ${{ runner.temp }}/lingxi-signing
+        run: |
+          mkdir -p analysis
+          export LINGXI_GRADLE="$(which gradle)"
+          python -X utf8 build_tools/build_android.py
+
+      - name: Print build log on failure
+        if: failure() && always()
+        run: |
+          if [ -f analysis/android-build.log ]; then
+            tail -n 150 analysis/android-build.log
+          fi
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LingxiWorkspace-Android-arm64
+          path: release/*.apk
+          if-no-files-found: error
