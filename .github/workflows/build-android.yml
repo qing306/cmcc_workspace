@@ -44,9 +44,10 @@ jobs:
           python -m pip install Pillow
           npm --prefix web ci
 
-      - name: Patch Python 3.12 compatibility for ntpath.isreserved
+      - name: Patch Python 3.12 and Chaquopy cryptography compatibility
         run: |
           python -c "from pathlib import Path; p = Path('activity_packages.py'); t = p.read_text('utf-8'); p.write_text(t.replace('ntpath.isreserved(', \"getattr(ntpath, 'isreserved', lambda _: False)(\"), 'utf-8')"
+          python -c "from pathlib import Path; p = Path('android/app/build.gradle'); t = p.read_text('utf-8'); p.write_text(t.replace('cryptography==50.0.0', 'cryptography==42.0.8'), 'utf-8')"
 
       - name: Build Android ARM64 APK
         env:
